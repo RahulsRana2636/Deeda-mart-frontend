@@ -1,6 +1,11 @@
 import { create } from 'zustand';
 import { toast } from 'react-toastify';
-import api, { getApiErrorMessage, registerUnauthorizedHandler } from '@/lib/api-client';
+import api, {
+  clearAuthToken,
+  getApiErrorMessage,
+  registerUnauthorizedHandler,
+  setAuthToken,
+} from '@/lib/api-client';
 import { resetAllDomainStores } from '@/lib/cache-sync';
 
 interface User {
@@ -93,7 +98,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ loading: true, error: null, isLoggingOut: false });
     try {
       const response = await api.post('/api/auth/login', credentials);
-      const { user } = response.data;
+      const { user, token } = response.data;
+      if (token) {
+        setAuthToken(token);
+      }
       // If logging in as a different user or new session, reset prior cached state
       resetAllDomainStores();
       set({ user, loading: false, isInitialized: true, isLoggingOut: false });
@@ -154,6 +162,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   handleUnauthorized: (message) => {
     const currentUserId = get().user?.id;
+    clearAuthToken();
     clearLocalAddressSelection(currentUserId);
     inFlightCheckAuthPromise = null;
     resetAllDomainStores();
@@ -190,6 +199,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     } catch (err) {
       console.error('Logout error', err);
     } finally {
+      clearAuthToken();
       clearLocalAddressSelection(currentUserId);
       inFlightCheckAuthPromise = null;
       resetAllDomainStores();

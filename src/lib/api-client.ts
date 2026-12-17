@@ -1,6 +1,46 @@
 import axios from 'axios';
+import { getApiBaseUrl } from './env';
 
 type UnauthorizedHandler = (message: string) => void;
+
+const AUTH_TOKEN_STORAGE_KEY = 'deedamart_auth_token';
+let inMemoryAuthToken: string | null = null;
+
+export function setAuthToken(token?: string | null): void {
+  const clean = typeof token === 'string' && token.trim() ? token.trim() : null;
+  inMemoryAuthToken = clean;
+  if (typeof window !== 'undefined') {
+    try {
+      if (clean) {
+        sessionStorage.setItem(AUTH_TOKEN_STORAGE_KEY, clean);
+      } else {
+        sessionStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage access restrictions
+    }
+  }
+}
+
+export function getAuthToken(): string | null {
+  if (inMemoryAuthToken) return inMemoryAuthToken;
+  if (typeof window !== 'undefined') {
+    try {
+      const stored = sessionStorage.getItem(AUTH_TOKEN_STORAGE_KEY);
+      if (stored && stored.trim()) {
+        inMemoryAuthToken = stored.trim();
+        return inMemoryAuthToken;
+      }
+    } catch {
+      // Ignore storage access restrictions
+    }
+  }
+  return null;
+}
+
+export function clearAuthToken(): void {
+  setAuthToken(null);
+}
 
 const AUTH_EXEMPT_401_PATHS = [
   '/api/auth/me',
@@ -21,11 +61,19 @@ function isAuthExempt401Url(url?: string): boolean {
 }
 
 const api = axios.create({
-  baseURL: process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000',
+  baseURL: getApiBaseUrl(),
   withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
   },
+});
+
+api.interceptors.request.use((config) => {
+  const token = getAuthToken();
+  if (token && !config.headers.Authorization) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
 });
 
 api.interceptors.response.use(
